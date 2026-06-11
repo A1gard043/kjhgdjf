@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Кликер Империя</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .game-container {
+            background: white;
+            padding: 2rem;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            width: 90%;
+            max-width: 400px;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 1.5rem;
+        }
+        #clicker-button {
+            width: 100%;
+            padding: 1rem;
+            font-size: 1.5rem;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background-color: #007bff;
+            color: white;
+            transition: background-color 0.2s;
+        }
+        #clicker-button:active {
+            background-color: #0056b3;
+        }
+        .stats {
+            margin-top: 1.5rem;
+            text-align: left;
+        }
+        .stat-line {
+            margin: 0.5rem 0;
+            font-size: 1.1rem;
+        }
+        .shop-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.7rem 0;
+            border-bottom: 1px solid #eee;
+        }
+        .buy-btn {
+            background-color: #28a745;
+            color: white;
+            border: none;
+            padding: 0.4rem 0.8rem;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .buy-btn:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <h1>Кликер Империя 🏭</h1>
+    
+    <!-- Кнопка для кликов -->
+    <button id="clicker-button">Нажми меня! (+<span id="click-value">1</span>)</button>
+
+    <!-- Статистика игрока -->
+    <div class="stats">
+        <div class="stat-line"><strong>Баланс:</strong> <span id="balance">0</span></div>
+        <div class="stat-line"><strong>Всего кликов:</strong> <span id="total-clicks">0</span></div>
+        <div class="stat-line"><strong>Уровень:</strong> <span id="level">1</span></div>
+        
+        <hr>
+        
+        <h3 style="margin-top: 1rem;">Магазин инфраструктуры</h3>
+        <div id="shop"></div>
+    </div>
+</div>
+
+<script>
+// --- КОНФИГ ИГРЫ ---
+const GAME_CONFIG = {
+    clickBaseValue: 1,
+    levelUpExp: 10, // Опыт для перехода на следующий уровень
+    buildings: [
+        { name: "Ферма", cost: 20, incomePerSec: 0.1 },
+        { name: "Шахта", cost: 150, incomePerSec: 1.0 },
+        { name: "Банк", cost: 1000, incomePerSec: 5.0 }
+    ]
+};
+
+let gameData = {
+    balance: 0,
+    totalClicks: 0,
+    level: 1,
+    clicksForNextLevel: GAME_CONFIG.levelUpExp,
+    buildings: {},
+    lastUpdateTime: Date.now()
+};
+
+// Элементы интерфейса
+const $balanceEl = document.getElementById('balance');
+const $clicksEl = document.getElementById('total-clicks');
+const $levelEl = document.getElementById('level');
+const $clickBtn = document.getElementById('clicker-button');
+const $clickValueEl = document.getElementById('click-value');
+const $shopEl = document.getElementById('shop');
+
+/**
+ * Сохраняет игру в localStorage
+ */
+function saveGame() {
+    localStorage.setItem('idle_clicker_save', JSON.stringify(gameData));
+}
+
+/**
+ * Загружает игру из localStorage
+ */
+function loadGame() {
+    const save = localStorage.getItem('idle_clicker_save');
+    if (save) {
+        return JSON.parse(save);
+    }
+    return gameData; // Возвращаем дефолтные данные, если сохранения нет
+}
+
+/**
+ * Обновляет баланс с учетом времени простоя и пассивного дохода
+ */
+function updateBalanceFromIdle() {
+    const now = Date.now();
+    const timeDiffSeconds = Math.floor((now - gameData.lastUpdateTime) / 1000);
+
+    if (timeDiffSeconds > 0) {
+        let passiveIncome = 0;
+        for (const building of GAME_CONFIG.buildings) {
+            const count = gameData.buildings[building.name] || 0;
+            passiveIncome += count * building.incomePerSec;
+        }
+
+        const earned = passiveIncome * timeDiffSeconds;
+        gameData.balance += earned;
+        gameData.lastUpdateTime = now;
+        console.log(`Накоплено ${earned.toFixed(2)} монет за время простоя.`);
+    }
+}
+
+/**
+ * Отрисовывает весь интерфейс
+ */
+function renderUI() {
+    // Обновляем баланс с учетом простоя
+    updateBalanceFromIdle();
+
+    // Основной баланс
+    $balanceEl.textContent = gameData.balance.toFixed(2);
+
+    // Всего кликов
+    $clicksEl.textContent = gameData.totalClicks;
+
+    // Уровень и стоимость клика
+    $levelEl.textContent = gameData.level;
+    $clickValueEl.textContent = (GAME_CONFIG.clickBaseValue * gameData.level).toFixed(1);
+
+    // Проверка уровня вверх
+    while (gameData.totalClicks >= gameData.clicksForNextLevel) {
+        gameData.level++;
+        gameData.clicksForNextLevel = Math.round(gameData.clicksForNextLevel * 1.5); // Увеличиваем порог экспы
+        alert(`🎉 Новый уровень! Вы достигли уровня ${gameData.level}!`);
+    }
+
+    // Отрисовка магазина
+    $shopEl.innerHTML = ''; // Очищаем магазин
+    GAME_CONFIG.buildings.forEach(building => {
+        const ownedCount = gameData.buildings[building.name] || 0;
+        const currentCost = Math.round(building.cost * Math.pow(1.15, ownedCount)); // Стоимость растет на 15% с каждой покупкой
+
+        const itemHtml = `
+            <div class="shop-item">
+                <div>
+                    <strong>${building.name}</strong><br>
+                    Приносит: +${building.incomePerSec}/сек<br>
+                    Куплено: ${ownedCount}
+                </div>
+                <div>
+                    Цена: ${currentCost}<br>
+                    <button class="buy-btn" data-building="${building.name}" ${gameData.balance < currentCost ? 'disabled' : ''}>
+                        Купить
+                    </button>
+                </div>
+            </div>
+        `;
+        $shopEl.insertAdjacentHTML('beforeend', itemHtml);
+    });
+
+    // Перевызов обработчиков событий для новых кнопок
+    document.querySelectorAll('.buy-btn').forEach(btn => {
+        btn.addEventListener('click', handleBuyBuilding);
+    });
+
+    saveGame(); // Сохраняем состояние после каждого рендера
+}
+
+/**
+ * Обработчик клика по главной кнопке
+ */
+function handleMainClick() {
+    gameData.totalClicks++;
+    gameData.balance += GAME_CONFIG.clickBaseValue * gameData.level;
+    renderUI();
+}
+
+/**
+ * Обработчик покупки здания
+ */
+function handleBuyBuilding(event) {
+    const buildingName = event.target.dataset.building;
+    const buildingConfig = GAME_CONFIG.buildings.find(b => b.name === buildingName);
+    const ownedCount = gameData.buildings[buildingName] || 0;
+    const purchaseCost = Math.round(buildingConfig.cost * Math.pow(1.15, ownedCount));
+
+    if (gameData.balance >= purchaseCost) {
+        gameData.balance -= purchaseCost;
+        gameData.buildings[buildingName] = (gameData.buildings[buildingName] || 0) + 1;
+        renderUI();
+    }
+}
+
+// --- НАЧАЛО РАБОТЫ СКРИПТА ---
+
+// 1. Пробуем загрузить сохранение
+gameData = loadGame();
+
+// 2. Назначаем обработчики событий
+$clickBtn.addEventListener('click', handleMainClick);
+
+// 3. Запускаем первый рендер
+renderUI();
